@@ -144,8 +144,6 @@ let KEY = null, incoming = null;
   if (h || location.search) history.replaceState(null, '', location.pathname + (KEY ? '#k=' + KEY : ''));
 })();
 
-if (!KEY) { $('pair').classList.remove('hidden'); $('conn').textContent = 'Not linked'; }
-else start();
 
 let S = null, gotAt = 0, dragging = false, lastSeen = 0;
 
@@ -251,6 +249,10 @@ function renderRecent(){
   if ($('rec').dataset.h !== rh) { $('rec').innerHTML = rh; $('rec').dataset.h = rh; }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && KEY) cmd({a:'hello'}); });
+
+// start last, once everything above is defined
+if (!KEY) { $('pair').classList.remove('hidden'); $('conn').textContent = 'Not linked'; }
+else start();
 </script>
 </body>
 </html>
