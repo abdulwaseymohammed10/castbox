@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://ntfy.sh wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.justwatch.com; connect-src 'self' https://ntfy.sh wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -102,7 +102,12 @@
       <input type="range" id="vol" min="0" max="100" value="0" aria-label="TV volume">
       <button id="bVu" class="round" aria-label="Volume up"></button>
     </div>
-    <div class="acts"><button id="bHome"></button><button id="bStop"></button><button id="bSleep"></button></div>
+    <div class="padrow">
+      <div class="dpad" id="dpad" role="group" aria-label="TV remote"><button data-k="up" aria-label="Up"></button><button data-k="left" aria-label="Left"></button><button data-k="ok" class="ok">OK</button><button data-k="right" aria-label="Right"></button><button data-k="down" aria-label="Down"></button></div>
+      <div class="side"><button id="bBk" data-k="back"></button><button id="bHome"></button></div>
+    </div>
+    <div class="hd"><h3>TV options</h3></div>
+    <div class="acts"><button id="bEars"></button><button id="bPic"></button><button id="bSnd"></button><button id="bSleep"></button><button id="bStop"></button><button id="bOff"></button></div>
     <div class="hd"><h3>Inputs</h3></div><div class="inputs" id="inputs"></div>
     <div class="hd"><h3>Apps on your TV</h3><button class="text" id="appsRe">Refresh</button></div><div class="apps" id="apps"></div>
   </section>
@@ -110,9 +115,10 @@
   <section id="tab-watch" class="pad top hidden" role="tabpanel" aria-labelledby="t-watch">
     <h1>Watch</h1>
     <form id="sendForm" class="send" autocomplete="off" novalidate>
-      <input type="url" id="url" inputmode="url" placeholder="Paste a video or website link" autocapitalize="off" autocorrect="off" aria-label="Link to play">
-      <button class="primary" id="sendB">Play on TV</button>
+      <div class="box"><input type="text" id="url" enterkeyhint="search" maxlength="2000" placeholder="Show, movie or link" aria-label="Name of a show or movie, or a link to play"><button type="button" class="round" id="mic" aria-label="Say the name"></button></div>
+      <button class="primary" id="sendB">Find it</button>
     </form>
+    <div id="found" aria-live="polite"></div>
     <div id="cont"></div>
     <div class="hd"><h3>Recently played</h3></div><div class="list" id="recent"></div>
   </section>
