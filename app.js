@@ -51,6 +51,13 @@ let apps = db.get('mjApps', []);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
+if (!isIOS) { const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.json'; document.head.append(l); }
+// a second copy of the link, in case the phone clears the first one
+const keep = {
+  async set(k) { try { await (await caches.open('mj-link')).put('link', new Response(k)); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {} },
+  async get() { try { const r = await caches.match('link', {cacheName: 'mj-link'}); return r ? readKey('k=' + await r.text()) : null; } catch (e) { return null; } },
+  async drop() { try { await caches.delete('mj-link'); } catch (e) {} },
+};
 function readKey(text) { const m = String(text).match(/(?:^|[#&?])k=([a-z0-9]{10,40})(?:$|[&\s])/); return m ? m[1] : null; }
 let incoming = null;
 {
@@ -60,7 +67,7 @@ let incoming = null;
   if (k) { if (db.raw('cbxKey') !== k) { S = null; apps = []; db.raw('mjLast', null); db.raw('mjApps', null); } KEY = k; db.raw('cbxKey', k); }
   KEY = KEY || db.raw('cbxKey');
   // the link stays in the address so "Add to Home Screen" keeps this phone linked
-  if (location.hash || location.search) history.replaceState(null, '', location.pathname + (KEY ? '#k=' + KEY : ''));
+  if (location.search || location.hash !== (KEY ? '#k=' + KEY : '')) history.replaceState(null, '', location.pathname + (KEY ? '#k=' + KEY : ''));
 }
 
 /* ---------------------------------------------------------------- live link (encrypted before it leaves the phone) */
@@ -196,9 +203,9 @@ function renderRoom() {
 const ago = t => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`; };
 function renderModes() {
   set($('modes'), modes.map(m => `<div class="mode" style="--c:${esc(/^#[0-9a-f]{6}$/i.test(m.color) ? m.color : COLORS[0])}" data-id="${esc(m.id)}"><button class="go" data-run="${esc(m.id)}">${ic(m.icon)}<span><b>${esc(m.name)}</b><small>${esc(describe(m))}${m.linked && m.scene ? ' · lights' : ''}</small></span></button><button class="round more" data-more="${esc(m.id)}" aria-label="Options for ${esc(m.name)}">${ic('dots')}</button></div>`).join(''));
+  set($('keep'), !standalone && isIOS && !db.get('mjNoInstall2', false) ? `<div class="note"><b>Keep it, so you never scan again</b><p>Tap <b>Share</b> in Safari, then <b>Add to Home Screen</b>. Open Majlis from that icon and it finds your TV by itself. If you have an older CastBox or Majlis icon, delete that one.</p><div class="row"><button class="quiet" data-hide="mjNoInstall2">Done</button></div></div>` : '');
   let b = '';
-  if (!standalone && isIOS && !db.get('mjNoInstall', false)) b = `<div class="note"><b>Make it a real app</b><p>Tap the Share button in Safari, then <b>Add to Home Screen</b>. It opens full screen with its own icon.</p><div class="row"><button class="quiet" data-hide="mjNoInstall">Got it</button></div></div>`;
-  else if (!modes.some(m => m.linked) && conn !== 'link') b = `<div class="note"><b>Add your lights</b><p>Apple only lets its own Shortcuts app change your Home lights. Set a mode up once, and one tap does the lights and the TV.</p><div class="row"><button class="primary" data-wiz="${esc((modes[0] || {}).id || '')}">Set up ${esc((modes[0] || {name: 'a mode'}).name)}</button></div></div>`;
+  if (!modes.some(m => m.linked) && conn !== 'link') b = `<div class="note"><b>Add your lights</b><p>Apple only lets its own Shortcuts app change your Home lights. Set a mode up once, and one tap does the lights and the TV.</p><div class="row"><button class="primary" data-wiz="${esc((modes[0] || {}).id || '')}">Set up ${esc((modes[0] || {name: 'a mode'}).name)}</button></div></div>`;
   set($('banner'), b);
 }
 function renderRemote() {
@@ -359,7 +366,7 @@ function settings() {
     <div class="hd"><h3>Privacy</h3></div><p style="color:var(--dim)">What this app sends is locked with your TV's own key before it leaves the phone. Control Center shortcuts use ntfy.sh, which can read those commands. Videos stream straight to the TV.</p>
     <div class="stack"><button class="quiet" id="sKey">Copy my pairing link</button><button class="text danger" id="sOut">Unlink this phone</button></div>`);
   on('sShare', shareSetup); on('sKey', e => copy(location.origin + location.pathname + '#k=' + KEY, e.currentTarget));
-  on('sOut', () => { open(`<h2 id="shT">Unlink this phone?</h2><p>To use it again, scan the code on the TV. Your modes stay saved.</p><div class="stack"><button class="primary" id="uY">Unlink</button><button class="quiet" data-close>Keep it</button></div>`); on('uY', () => { ['cbxKey', 'mjLast', 'mjApps', 'mjMode'].forEach(k => db.raw(k, null)); location.replace(location.pathname); }); });
+  on('sOut', () => { open(`<h2 id="shT">Unlink this phone?</h2><p>To use it again, scan the code on the TV. Your modes stay saved.</p><div class="stack"><button class="primary" id="uY">Unlink</button><button class="quiet" data-close>Keep it</button></div>`); on('uY', async () => { ['cbxKey', 'mjLast', 'mjApps', 'mjMode'].forEach(k => db.raw(k, null)); await keep.drop(); location.replace(location.pathname); }); });
   $('shBody').querySelectorAll('[data-m]').forEach(b => b.onclick = () => wizard(modes[+b.dataset.m])); $('shBody').querySelectorAll('[data-x]').forEach(b => b.onclick = () => extra(+b.dataset.x));
 }
 function sleepSheet() {
@@ -393,7 +400,7 @@ $('inputs').onclick = e => { const b = e.target.closest('[data-in]'); if (b) sen
 $('apps').onclick = e => { const b = e.target.closest('[data-app]'); if (b) { const a = apps[+b.dataset.app]; send({a: 'launch', pkg: a.pkg}).then(ok => ok && toast(S.phase === 'error' ? S.msg : `Opening ${a.label}.`)); } };
 $('appsRe').onclick = () => send({a: 'apps'}).then(ok => ok && toast('Getting your apps.'));
 $('modes').onclick = e => { const r = e.target.closest('[data-run]'), o = e.target.closest('[data-more]'), m = modes.find(x => x.id === (r ? r.dataset.run : o && o.dataset.more)); if (m) r ? runMode(m) : options(m); };
-$('banner').onclick = e => { const h = e.target.closest('[data-hide]'), w = e.target.closest('[data-wiz]'); if (h) { db.set(h.dataset.hide, true); renderModes(); } else if (w) { const m = modes.find(x => x.id === w.dataset.wiz); m ? wizard(m) : editor(); } };
+$('keep').onclick = $('banner').onclick = e => { const h = e.target.closest('[data-hide]'), w = e.target.closest('[data-wiz]'); if (h) { db.set(h.dataset.hide, true); renderModes(); } else if (w) { const m = modes.find(x => x.id === w.dataset.wiz); m ? wizard(m) : editor(); } };
 $('newMode').onclick = () => editor(); $('gear').onclick = settings;
 $('sendForm').onsubmit = e => { e.preventDefault(); play($('url').value); };
 $('cont').onclick = e => { if (e.target.closest('#contB')) send({a: 'resume'}).then(ok => ok && show('remote')); };
@@ -401,11 +408,12 @@ $('recent').onclick = e => { const b = e.target.closest('[data-u]'); if (b) play
 
 if (!KEY || !window.crypto || !crypto.subtle || !window.mqtt) {
   ['tab-room', 'nav'].forEach(i => $(i).classList.add('hidden')); $('pair').classList.remove('hidden');
-  $('pair').innerHTML = KEY ? '<img src="icon.png" alt=""><h1>Majlis couldn\'t start</h1><p>Check your connection and open it again.</p>' : `<img src="icon.png" alt=""><h1>Link your TV</h1><p>Open <b>Majlis</b> on the TV and point your iPhone camera at the code. Older TV versions call it CastBox.</p>
+  $('pair').innerHTML = KEY ? '<img src="icon.png?v=2" alt=""><h1>Majlis couldn\'t start</h1><p>Check your connection and open it again.</p>' : `<img src="icon.png?v=2" alt=""><h1>Link your TV once</h1><p>Open <b>Majlis</b> on the TV and point your iPhone camera at the code. After that this phone stays linked.</p>
     <form id="pf"><input type="text" id="pk" class="linkbox" style="font-size:16px;width:100%;border:1.500px solid var(--line);min-height:52px;color:inherit" placeholder="Or paste your pairing link" autocapitalize="off" autocorrect="off" aria-label="Pairing link"><button class="primary">Link</button></form>`;
+  if (!KEY) keep.get().then(k => { if (k) { db.raw('cbxKey', k); location.hash = 'k=' + k; location.reload(); } });
   if ($('pf')) $('pf').onsubmit = e => { e.preventDefault(); const k = readKey($('pk').value.trim()); if (!k) return toast("That isn't a pairing link."); db.raw('cbxKey', k); location.hash = 'k=' + k; location.reload(); };
 } else {
-  show('room'); drawApps(); render(); connect();
+  keep.set(KEY); show('room'); drawApps(); render(); connect();
   setInterval(() => { if (!document.hidden) { tick(); renderRoom(); } }, 1000);
   if (incoming) { show('watch'); $('url').value = incoming; }
 }
