@@ -87,8 +87,9 @@ async function connect() {
     c.on('error', () => {});
     return c;
   });
-  offT = setTimeout(noAnswer, 9000);
-  setInterval(() => { if (!document.hidden) ping(); }, 25000);
+  watchdog(9000);
+  // look for the TV often until it answers, then only now and then
+  let n = 0; setInterval(() => { if (!document.hidden && (conn !== 'live' || ++n % 5 === 0)) ping(); }, 5000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     clients.forEach(c => { if (!c.connected) c.reconnect(); });
@@ -102,7 +103,8 @@ async function put(o) {
   const up = clients.filter(c => c.connected); up.forEach(c => c.publish(`mj/${room}/c`, b, {qos: 0}));
   return up.length;
 }
-function ping() { clearTimeout(offT); offT = setTimeout(noAnswer, 6000); put({a: 'hello'}); }
+function watchdog(ms) { if (!offT) offT = setTimeout(() => { offT = 0; noAnswer(); }, ms); }
+function ping() { watchdog(6000); put({a: 'hello'}); }
 function noAnswer() { if (!navigator.onLine) return setConn('net'); if (conn !== 'old') setConn('off'); checkOld(); }
 /** Sends a command and says so if the TV doesn't react. */
 async function send(o, quiet) {
@@ -120,7 +122,7 @@ function onMsg(o) {
   if (o.k === 'app') return onApp(o);
   if (o.k !== 'state' || (o.t && o.t < lastT)) return;
   lastT = o.t || lastT; S = o; gotAt = Date.now(); db.set('mjLast', {...o, playing: false});
-  clearTimeout(offT); setConn('live');
+  clearTimeout(offT); offT = 0; setConn('live');
   // the TV names the last command it did; everything sent before that has arrived too
   if (waiting.has(o.ack)) for (const [id, f] of waiting) { waiting.delete(id); f(true); if (id === o.ack) break; }
   if (!apps.length && !askedApps) askApps();
