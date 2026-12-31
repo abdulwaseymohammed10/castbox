@@ -144,11 +144,16 @@ async function checkOld() {
 let askedApps = false, inApps = null;
 function askApps() { askedApps = true; send({a: 'apps'}, true); }
 function onApp(o) {
-  if (!inApps || inApps.set !== o.set) inApps = {set: o.set, got: []};
+  if (!inApps || (inApps.set !== o.set && !inApps.again)) inApps = {set: o.set, got: [], again: 0};
   const img = /^[A-Za-z0-9+/=]*$/.test(o.img || '') ? o.img || '' : '';
   if (!inApps.got[o.i]) inApps.got[o.i] = {pkg: String(o.pkg), label: String(o.label), wide: !!o.wide, img};
   apps = inApps.got.filter(Boolean);
-  if (apps.length >= o.of && !db.set('mjApps', apps)) db.set('mjApps', apps.map(a => ({...a, img: ''})));
+  clearTimeout(onApp.t);
+  // a message can get lost on the way: ask again for the missing ones, twice at most
+  onApp.t = setTimeout(() => {
+    if (apps.length < o.of && inApps.again < 2) { inApps.again++; return send({a: 'apps', have: apps.map(a => a.pkg)}, true); }
+    inApps = null; if (!db.set('mjApps', apps)) db.set('mjApps', apps.map(a => ({...a, img: ''})));
+  }, 2500);
   drawApps();
 }
 
